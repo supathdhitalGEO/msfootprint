@@ -15,10 +15,23 @@ import warnings
 
 warnings.filterwarnings("ignore")
 
-# Authenticate and initialize Earth Engine
-ee.Authenticate()
+# Helper function to handle initialization safely
+def _safe_initialize(projectID=None):
+    """
+    Initializes Earth Engine only when called. 
+    This prevents errors during module import.
+    """
+    try:
+        if projectID:
+            ee.Initialize(project=projectID)
+        else:
+            ee.Initialize()
+    except Exception:
+        # If initialization fails (e.g., first time), trigger authentication
+        print("Authenticating Earth Engine...")
+        ee.Authenticate()
+        ee.Initialize(project=projectID)
 
-# %%
 def split_into_tiles(boundary, tile_size=0.1):
     bounds = boundary.total_bounds
     x_min, y_min, x_max, y_max = bounds
@@ -39,6 +52,8 @@ def split_into_tiles(boundary, tile_size=0.1):
 def mergeGeoJSONfiles(output_dir, merged_file):
     output_dir = Path(output_dir)
     files = list(output_dir.glob("*.geojson"))
+    if not files:
+        return
     gdfs = [gpd.read_file(file) for file in files]
     merged_gdf = gpd.GeoDataFrame(pd.concat(gdfs, ignore_index=True), crs="EPSG:4326")
     merged_gdf.to_file(merged_file, driver="GPKG")
@@ -46,14 +61,8 @@ def mergeGeoJSONfiles(output_dir, merged_file):
 
 # Process each batch with number of tiles
 def process_batch(partition, collection_name, output_dir, boundary_wkt, projectID=None):
-    try:
-        if projectID:
-            ee.Initialize(project=projectID)
-        else:
-            ee.Initialize()
-            
-    except Exception:
-        print("To initialize, please provide the earth engine project ID")
+    # Initialize Earth Engine inside the Spark worker
+    _safe_initialize(projectID)
 
     # Convert WKT boundary to geometry
     boundary = loads(boundary_wkt)
@@ -67,23 +76,29 @@ def process_batch(partition, collection_name, output_dir, boundary_wkt, projectI
 
             # Download features and filter by boundary
             gdf = geemap.ee_to_gdf(collection)
-            gdf = gdf[gdf.geometry.intersects(boundary)]
+            
+            if not gdf.empty:
+                gdf = gdf[gdf.geometry.intersects(boundary)]
 
-            # Save each tile as a GeoJSON file
-            tile_id = f"tile_{hash(tile)}"
-            output_file = Path(output_dir) / f"{tile_id}.geojson"
-            gdf.to_file(output_file, driver="GeoJSON")
-            results.append(f"Saved: {output_file}")
+                if not gdf.empty:
+                    # Save each tile as a GeoJSON file
+                    tile_id = f"tile_{hash(tile_wkt)}"
+                    output_file = Path(output_dir) / f"{tile_id}.geojson"
+                    gdf.to_file(output_file, driver="GeoJSON")
+                    results.append(f"Saved: {output_file}")
         except Exception as e:
             results.append(f"Error processing tile: {e}")
 
     return results
 
 def getBuildingFootprintSpark(countryISO, boundary_file, out_dir, tile_size, projectID=None):
+    # Initialize Earth Engine for the master process
+    _safe_initialize(projectID)
+    
     spark = SparkSession.builder.appName("BuildingFootprints").getOrCreate()
 
     # Make temporary directory
-    temp_dir = out_dir / "temp"
+    temp_dir = Path(out_dir) / "temp"
     temp_dir.mkdir(parents=True, exist_ok=True)
 
     # Load and process boundary
@@ -105,14 +120,13 @@ def getBuildingFootprintSpark(countryISO, boundary_file, out_dir, tile_size, pro
         ).collect()
 
     # Merge GeoJSON files
-    mergeGeoJSONfiles(temp_dir, out_dir / "building_footprint.gpkg")
+    mergeGeoJSONfiles(temp_dir, Path(out_dir) / "building_footprint.gpkg")
 
     # Clean up the temp directory
     shutil.rmtree(temp_dir, ignore_errors=True)
 
-    print(f"Building footprint data saved to {out_dir / 'building_footprint.gpkg'}")
+    print(f"Building footprint data saved to {Path(out_dir) / 'building_footprint.gpkg'}")
 
-# %%
 # Export the building footprint
 def BuildingFootprintwithISO(countryISO, ROI, out_dir, geeprojectID=None):
     out_dir = Path(out_dir)
