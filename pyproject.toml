@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "msfootprint"
-version = "0.1.29"
+version = "0.1.30"
 description = "A tool to extract the microsoft building footprints with user defined boundary."
 authors = ["supathdhitalGEO <sdhital@crimson.ua.edu>"]
 readme = "README.md"
@@ -13,7 +13,7 @@ setuptools = "*"
 geopandas = "^1.0.1"
 fiona = "^1.10.1"
 pytest = "^8.3.4"
-pyspark = "^3.5.4"
+pyspark = ">4.0.1, <5.0.0"
 geemap = "^0.35.3"
 
 [tool.setuptools_scm]
