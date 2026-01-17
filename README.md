@@ -24,7 +24,7 @@ To install the required dependencies, run the following:
 ```bash
 pip install msfootprint
 ```
-
+W
 Once installed, 
 import it in notebook or any python compiler.
 
@@ -60,6 +60,7 @@ geeprojectID = 'your-earth-engine-existing-projrct-id'
 #run the code
 msf.BuildingFootprintwithISO(countryISO, boundary_shp, out_dir, geeprojectID)
 ```
+‼️ If **Java RUN time error** or something related to JAVA pops up!, it might be because of outdated JAVA in your system. For detailed configuration notes, see: [JAVA setup.](src/msfootprint/java17.md)
 
 ## Developers Usage
 ``` bash
